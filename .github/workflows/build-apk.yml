@@ -28,11 +28,12 @@ jobs:
 
       - name: Generate Android Platform
         run: |
-          if [ ! -d "android" ]; then
+          if [ ! -d android ]; then
             flutter create --platforms=android --org id.go.beltim --project-name gps_timestamp_camera .
           fi
 
       - name: Configure Android Permissions
+        shell: bash
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -59,7 +60,6 @@ jobs:
               'android:label="Runner"',
               'android:label="GPS Timestamp Camera"'
           )
-
           manifest.write_text(content)
           PY
 
