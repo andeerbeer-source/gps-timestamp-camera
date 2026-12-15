@@ -80,8 +80,8 @@ jobs:
 
           patched = []
           patterns = [
-              (r'(compileSdkVersion\\s+)(33|34)', r'\\g<1>35'),
-              (r'(compileSdk\\s*=\\s*)(33|34)', r'\\g<1>35'),
+              (r'(compileSdkVersion\s+)(33|34)', r'\g<1>35'),
+              (r'(compileSdk\s*=\s*)(33|34)', r'\g<1>35'),
           ]
 
           for root in roots:
@@ -100,7 +100,7 @@ jobs:
                       pass
 
           print("Gradle files updated to compileSdk 35:")
-          print("\\n".join(patched) if patched else "No matching declarations found")
+          print("\n".join(patched) if patched else "No matching declarations found")
           PY
 
       - name: Analyze Flutter Code
