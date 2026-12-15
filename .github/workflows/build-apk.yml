@@ -20,6 +20,9 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - name: Setup Gradle Cache
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -32,7 +35,7 @@ jobs:
             flutter create --platforms=android --org id.go.beltim --project-name gps_timestamp_camera .
           fi
 
-      - name: Configure Android Permissions
+      - name: Configure Android Permissions & Gradle Mirror
         shell: bash
         run: |
           python3 - <<'PY'
@@ -53,6 +56,13 @@ jobs:
                   content = content.replace('<application', permission + '\n    <application', 1)
           content = content.replace('android:label="Runner"', 'android:label="GPS Timestamp Camera"')
           manifest.write_text(content)
+
+          # Batasi worker Gradle agar tidak memicu HTTP 429 Too Many Requests di Maven Central
+          gradle_props = Path("android/gradle.properties")
+          props_text = gradle_props.read_text() if gradle_props.exists() else ""
+          if "org.gradle.workers.max" not in props_text:
+              props_text += "\norg.gradle.workers.max=2\n"
+              gradle_props.write_text(props_text)
           PY
 
       - name: Install Dependencies
@@ -89,7 +99,6 @@ jobs:
           print("Gradle compileSdk declarations updated:")
           print("\n".join(changed) if changed else "No matching declarations found")
 
-          # Nonaktifkan lintVitalAnalyzeRelease di app build.gradle / build.gradle.kts
           for app_gradle in [Path("android/app/build.gradle"), Path("android/app/build.gradle.kts")]:
               if app_gradle.exists():
                   txt = app_gradle.read_text()
