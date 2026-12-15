@@ -1,9 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math' as math;
-import 'dart:typed_data';
-import 'dart:ui' as ui;
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
@@ -56,7 +55,6 @@ class _CameraStampScreenState extends State<CameraStampScreen> {
   File? _frozenPhoto;
   bool _isSaving = false;
 
-  Position? _position;
   String _alamatUtama = 'Mendeteksi alamat lokasi...';
   String _alamatSub = 'Memuat wilayah & kode pos...';
   String _koordinatText = 'Mencari koordinat GPS...';
@@ -90,19 +88,31 @@ class _CameraStampScreenState extends State<CameraStampScreen> {
   Future<void> _initCamera(int index) async {
     if (_cameras.isEmpty) return;
     final prev = _cameraController;
+    if (mounted) {
+      setState(() => _cameraController = null);
+    }
+    await prev?.dispose();
+
     final ctrl = CameraController(
       _cameras[index],
       ResolutionPreset.high,
       enableAudio: false,
     );
-    await prev?.dispose();
     try {
       await ctrl.initialize();
-      await ctrl.setFlashMode(_flashMode);
+      try {
+        await ctrl.setFlashMode(_flashMode);
+      } catch (_) {
+        _flashMode = FlashMode.off;
+      }
       if (mounted) {
         setState(() => _cameraController = ctrl);
+      } else {
+        await ctrl.dispose();
       }
-    } catch (_) {}
+    } catch (_) {
+      await ctrl.dispose();
+    }
   }
 
   void _startClock() {
@@ -122,7 +132,7 @@ class _CameraStampScreenState extends State<CameraStampScreen> {
   }
 
   Future<void> _initLocationAndSensors() async {
-    _compassSub?.cancel();
+    await _compassSub?.cancel();
     _compassSub = FlutterCompass.events?.listen((event) {
       final heading = event.heading;
       if (heading != null && mounted) {
@@ -186,8 +196,6 @@ class _CameraStampScreenState extends State<CameraStampScreen> {
     Position pos, {
     required bool fetchWeather,
   }) async {
-    _position = pos;
-
     final latDir = pos.latitude >= 0 ? 'N' : 'S';
     final lngDir = pos.longitude >= 0 ? 'E' : 'W';
     final latStr = '${pos.latitude.abs().toStringAsFixed(6)}°$latDir';
@@ -272,20 +280,31 @@ class _CameraStampScreenState extends State<CameraStampScreen> {
     }
 
     setState(() => _isSaving = true);
+    File? rawTempFile;
+    File? stampedTempFile;
 
     try {
+      final hasAccess = await Gal.hasAccess(toAlbum: true);
+      if (!hasAccess) {
+        final granted = await Gal.requestAccess(toAlbum: true);
+        if (!granted) {
+          throw StateError('Izin penyimpanan galeri ditolak.');
+        }
+      }
+
       final rawFile = await controller.takePicture();
+      rawTempFile = File(rawFile.path);
       if (!mounted) return;
-      setState(() => _frozenPhoto = File(rawFile.path));
+      setState(() => _frozenPhoto = rawTempFile);
 
       await WidgetsBinding.instance.endOfFrame;
       await Future.delayed(const Duration(milliseconds: 150));
 
-      final context = _captureKey.currentContext;
-      if (context == null) {
+      final captureContext = _captureKey.currentContext;
+      if (captureContext == null) {
         throw StateError('Area foto belum siap untuk disimpan.');
       }
-      final renderObject = context.findRenderObject();
+      final renderObject = captureContext.findRenderObject();
       if (renderObject is! RenderRepaintBoundary) {
         throw StateError('Tidak dapat membaca area foto.');
       }
@@ -303,10 +322,10 @@ class _CameraStampScreenState extends State<CameraStampScreen> {
         final tempDir = await getTemporaryDirectory();
         final fileName =
             'GPS_CAM_${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}.png';
-        final savedFile = File('${tempDir.path}/$fileName');
-        await savedFile.writeAsBytes(pngBytes, flush: true);
+        stampedTempFile = File('${tempDir.path}/$fileName');
+        await stampedTempFile.writeAsBytes(pngBytes, flush: true);
 
-        await Gal.putImage(savedFile.path, album: 'GPS Camera');
+        await Gal.putImage(stampedTempFile.path, album: 'GPS Camera');
 
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -335,6 +354,14 @@ class _CameraStampScreenState extends State<CameraStampScreen> {
           _isSaving = false;
         });
       }
+      try {
+        if (rawTempFile != null && await rawTempFile.exists()) {
+          await rawTempFile.delete();
+        }
+        if (stampedTempFile != null && await stampedTempFile.exists()) {
+          await stampedTempFile.delete();
+        }
+      } catch (_) {}
     }
   }
 
@@ -355,10 +382,38 @@ class _CameraStampScreenState extends State<CameraStampScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Flash tidak tersedia pada kamera ini.')),
+          const SnackBar(
+            content: Text('Flash tidak tersedia pada kamera ini.'),
+          ),
         );
       }
     }
+  }
+
+  Widget _buildCameraPreview() {
+    final controller = _cameraController;
+    if (controller == null || !controller.value.isInitialized) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    final previewSize = controller.value.previewSize;
+    if (previewSize == null) {
+      return CameraPreview(controller);
+    }
+
+    final isPortrait =
+        MediaQuery.orientationOf(context) == Orientation.portrait;
+
+    return ClipRect(
+      child: FittedBox(
+        fit: BoxFit.cover,
+        child: SizedBox(
+          width: isPortrait ? previewSize.height : previewSize.width,
+          height: isPortrait ? previewSize.width : previewSize.height,
+          child: CameraPreview(controller),
+        ),
+      ),
+    );
   }
 
   @override
@@ -409,22 +464,8 @@ class _CameraStampScreenState extends State<CameraStampScreen> {
                       children: [
                         if (_frozenPhoto != null)
                           Image.file(_frozenPhoto!, fit: BoxFit.cover)
-                        else if (_cameraController != null &&
-                            _cameraController!.value.isInitialized)
-                          ClipRect(
-                            child: FittedBox(
-                              fit: BoxFit.cover,
-                              child: SizedBox(
-                                width: _cameraController!
-                                    .value.previewSize!.height,
-                                height: _cameraController!
-                                    .value.previewSize!.width,
-                                child: CameraPreview(_cameraController!),
-                              ),
-                            ),
-                          )
                         else
-                          const Center(child: CircularProgressIndicator()),
+                          _buildCameraPreview(),
                         Positioned(
                           left: 12,
                           right: 12,
@@ -432,10 +473,10 @@ class _CameraStampScreenState extends State<CameraStampScreen> {
                           child: Container(
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
-                              color: Colors.black.withOpacity(0.62),
+                              color: Colors.black.withValues(alpha: 0.62),
                               borderRadius: BorderRadius.circular(14),
                               border: Border.all(
-                                color: Colors.white.withOpacity(0.15),
+                                color: Colors.white.withValues(alpha: 0.15),
                                 width: 0.8,
                               ),
                             ),
