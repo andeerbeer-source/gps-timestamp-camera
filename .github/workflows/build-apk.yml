@@ -57,7 +57,6 @@ jobs:
           content = content.replace('android:label="Runner"', 'android:label="GPS Timestamp Camera"')
           manifest.write_text(content)
 
-          # Batasi worker Gradle agar tidak memicu HTTP 429 Too Many Requests di Maven Central
           gradle_props = Path("android/gradle.properties")
           props_text = gradle_props.read_text() if gradle_props.exists() else ""
           if "org.gradle.workers.max" not in props_text:
