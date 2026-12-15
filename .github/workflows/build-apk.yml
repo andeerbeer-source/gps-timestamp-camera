@@ -52,7 +52,7 @@ jobs:
               if permission not in content:
                   content = content.replace(
                       '<application',
-                      permission + '\\n    <application',
+                      permission + '\n    <application',
                       1
                   )
 
