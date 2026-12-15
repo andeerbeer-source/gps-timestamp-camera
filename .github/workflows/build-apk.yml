@@ -89,23 +89,25 @@ jobs:
                       original = file.read_text()
                       updated = original
 
-                      # Force Android app/library modules to compile against API 35,
-                      # including declarations that reference flutter.compileSdkVersion.
-                      updated = re.sub(
-                          r'(?m)^(\s*compileSdkVersion\s+).*$',
-                          r'\g<1>35',
-                          updated
-                      )
-                      updated = re.sub(
-                          r'(?m)^(\s*compileSdk\s*=\s*).*$',
-                          r'\g<1>35',
-                          updated
-                      )
-                      updated = re.sub(
-                          r'(?m)^(\s*compileSdk\s+).*$',
-                          r'\g<1>35',
-                          updated
-                      )
+                      # Kotlin DSL (.gradle.kts) requires assignment syntax.
+                      # Groovy (.gradle) may use compileSdkVersion 35.
+                      if file.name.endswith(".gradle.kts"):
+                          updated = re.sub(
+                              r'(?m)^(\\s*compileSdk\\s*=\\s*).*$', 
+                              r'\\g<1>35',
+                              updated
+                          )
+                      else:
+                          updated = re.sub(
+                              r'(?m)^(\\s*compileSdkVersion\\s+).*$', 
+                              r'\\g<1>35',
+                              updated
+                          )
+                          updated = re.sub(
+                              r'(?m)^(\\s*compileSdk\\s*=\\s*).*$', 
+                              r'\\g<1>35',
+                              updated
+                          )
 
                       if updated != original:
                           file.write_text(updated)
