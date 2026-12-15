@@ -66,7 +66,7 @@ jobs:
       - name: Install Dependencies
         run: flutter pub get
 
-      - name: Set Android Compile SDK 35
+      - name: Force Android Compile SDK 35
         shell: bash
         run: |
           python3 - <<'PY'
@@ -77,30 +77,50 @@ jobs:
               Path.home() / ".pub-cache/hosted/pub.dev",
               Path("android")
           ]
-
-          patched = []
-          patterns = [
-              (r'(compileSdkVersion\s+)(33|34)', r'\g<1>35'),
-              (r'(compileSdk\s*=\s*)(33|34)', r'\g<1>35'),
-          ]
+          changed = []
 
           for root in roots:
               if not root.exists():
                   continue
-              for file in list(root.rglob("build.gradle")) + list(root.rglob("build.gradle.kts")):
+
+              files = list(root.rglob("build.gradle")) + list(root.rglob("build.gradle.kts"))
+              for file in files:
                   try:
                       original = file.read_text()
                       updated = original
-                      for pattern, replacement in patterns:
-                          updated = re.sub(pattern, replacement, updated)
+
+                      # Force Android app/library modules to compile against API 35,
+                      # including declarations that reference flutter.compileSdkVersion.
+                      updated = re.sub(
+                          r'(?m)^(\s*compileSdkVersion\s+).*$',
+                          r'\g<1>35',
+                          updated
+                      )
+                      updated = re.sub(
+                          r'(?m)^(\s*compileSdk\s*=\s*).*$',
+                          r'\g<1>35',
+                          updated
+                      )
+                      updated = re.sub(
+                          r'(?m)^(\s*compileSdk\s+).*$',
+                          r'\g<1>35',
+                          updated
+                      )
+
                       if updated != original:
                           file.write_text(updated)
-                          patched.append(str(file))
+                          changed.append(str(file))
                   except (OSError, UnicodeError):
                       pass
 
-          print("Gradle files updated to compileSdk 35:")
-          print("\n".join(patched) if patched else "No matching declarations found")
+          print("Gradle files patched:")
+          print("\n".join(changed) if changed else "No compileSdk declarations changed")
+          plugin = Path.home() / ".pub-cache/hosted/pub.dev"
+          for file in plugin.glob("geocoding_android-*/android/build.gradle*"):
+              print(f"\n--- {file} ---")
+              for number, line in enumerate(file.read_text().splitlines(), 1):
+                  if "compileSdk" in line:
+                      print(f"{number}: {line}")
           PY
 
       - name: Analyze Flutter Code
