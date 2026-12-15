@@ -48,7 +48,7 @@ jobs:
           ]
           for permission in permissions:
               if permission not in content:
-                  content = content.replace('<application', permission + '\\n    <application', 1)
+                  content = content.replace('<application', permission + '\n    <application', 1)
           content = content.replace('android:label="Runner"', 'android:label="GPS Timestamp Camera"')
           manifest.write_text(content)
           PY
@@ -68,7 +68,7 @@ jobs:
               Path.home() / ".pub-cache/hosted/pub.dev",
           ]
           pattern = re.compile(
-              r'(?m)^(\\s*compileSdk(?:Version)?\\s*(?:=\\s*)?)(?:flutter\\.compileSdkVersion|\\d+)\\s*$'
+              r'(?m)^(\s*compileSdk(?:Version)?\s*(?:=\s*)?)(?:flutter\.compileSdkVersion|\d+)\s*$'
           )
           changed = []
           for root in roots:
@@ -77,7 +77,7 @@ jobs:
               for file in list(root.rglob("build.gradle")) + list(root.rglob("build.gradle.kts")):
                   try:
                       original = file.read_text()
-                      updated, count = pattern.subn(r'\\g<1>35', original)
+                      updated, count = pattern.subn(r'\g<1>35', original)
                       if count:
                           file.write_text(updated)
                           changed.append(f"{file} ({count} change(s))")
@@ -85,7 +85,7 @@ jobs:
                       continue
 
           print("Gradle compileSdk declarations updated:")
-          print("\\n".join(changed) if changed else "No matching declarations found")
+          print("\n".join(changed) if changed else "No matching declarations found")
           plugin = Path.home() / ".pub-cache/hosted/pub.dev/geocoding_android-3.3.1/android/build.gradle"
           if plugin.exists():
               for line in plugin.read_text().splitlines():
