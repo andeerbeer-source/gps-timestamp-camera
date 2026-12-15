@@ -66,6 +66,43 @@ jobs:
       - name: Install Dependencies
         run: flutter pub get
 
+      - name: Set Android Compile SDK 35
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          roots = [
+              Path.home() / ".pub-cache/hosted/pub.dev",
+              Path("android")
+          ]
+
+          patched = []
+          patterns = [
+              (r'(compileSdkVersion\\s+)(33|34)', r'\\g<1>35'),
+              (r'(compileSdk\\s*=\\s*)(33|34)', r'\\g<1>35'),
+          ]
+
+          for root in roots:
+              if not root.exists():
+                  continue
+              for file in list(root.rglob("build.gradle")) + list(root.rglob("build.gradle.kts")):
+                  try:
+                      original = file.read_text()
+                      updated = original
+                      for pattern, replacement in patterns:
+                          updated = re.sub(pattern, replacement, updated)
+                      if updated != original:
+                          file.write_text(updated)
+                          patched.append(str(file))
+                  except (OSError, UnicodeError):
+                      pass
+
+          print("Gradle files updated to compileSdk 35:")
+          print("\\n".join(patched) if patched else "No matching declarations found")
+          PY
+
       - name: Analyze Flutter Code
         run: flutter analyze --no-pub
         continue-on-error: true
