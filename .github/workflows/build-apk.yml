@@ -104,7 +104,80 @@ jobs:
                               updated
                           )
                           updated = re.sub(
-                              r'(?m)^(\\s*compileSdk\\s*=\\s*).*$', 
+                              r'(?m)^(\\s*compileSdk\\s*=\\s*).*
+                          file.write_text(updated)
+                          changed.append(str(file))
+                  except (OSError, UnicodeError):
+                      pass
+
+          print("Gradle files patched:")
+          print("\n".join(changed) if changed else "No compileSdk declarations changed")
+          plugin = Path.home() / ".pub-cache/hosted/pub.dev"
+          for file in plugin.glob("geocoding_android-*/android/build.gradle*"):
+              print(f"\n--- {file} ---")
+              for number, line in enumerate(file.read_text().splitlines(), 1):
+                  if "compileSdk" in line:
+                      print(f"{number}: {line}")
+          PY
+
+      - name: Analyze Flutter Code
+        run: flutter analyze --no-pub
+        continue-on-error: true
+
+      - name: Build Release APK
+        run: flutter build apk --release
+
+      - name: Rename APK
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk \
+             build/app/outputs/flutter-apk/GPS-Timestamp-Camera.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GPS-Timestamp-Camera-APK
+          path: build/app/outputs/flutter-apk/GPS-Timestamp-Camera.apk
+          retention-days: 30
+, 
+                              r'\\g<1>35',
+                              updated
+                          )
+                          updated = re.sub(
+                              r'(?m)^(\\s*compileSdk\\s+).*
+                          file.write_text(updated)
+                          changed.append(str(file))
+                  except (OSError, UnicodeError):
+                      pass
+
+          print("Gradle files patched:")
+          print("\n".join(changed) if changed else "No compileSdk declarations changed")
+          plugin = Path.home() / ".pub-cache/hosted/pub.dev"
+          for file in plugin.glob("geocoding_android-*/android/build.gradle*"):
+              print(f"\n--- {file} ---")
+              for number, line in enumerate(file.read_text().splitlines(), 1):
+                  if "compileSdk" in line:
+                      print(f"{number}: {line}")
+          PY
+
+      - name: Analyze Flutter Code
+        run: flutter analyze --no-pub
+        continue-on-error: true
+
+      - name: Build Release APK
+        run: flutter build apk --release
+
+      - name: Rename APK
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk \
+             build/app/outputs/flutter-apk/GPS-Timestamp-Camera.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GPS-Timestamp-Camera-APK
+          path: build/app/outputs/flutter-apk/GPS-Timestamp-Camera.apk
+          retention-days: 30
+, 
                               r'\\g<1>35',
                               updated
                           )
