@@ -1,10 +1,10 @@
 name: gps_timestamp_camera
-description: Aplikasi Kamera GPS dan Timestamp dengan Watermark Peta & Cuaca.
+description: "Aplikasi Kamera GPS dan Timestamp dengan Watermark Peta & Cuaca."
 publish_to: 'none'
 version: 1.0.0+1
 
 environment:
-  sdk: '>=3.0.0 <4.0.0'
+  sdk: '>=3.2.0 <4.0.0'
 
 dependencies:
   flutter:
@@ -13,7 +13,7 @@ dependencies:
   geolocator: ^13.0.1
   geocoding: ^3.0.0
   http: ^1.2.1
-  intl: ^0.19.0
+  intl: ^0.20.2
   gal: ^2.3.0
   path_provider: ^2.1.4
   flutter_compass: ^0.8.0
@@ -21,7 +21,7 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^3.0.0
+  flutter_lints: ^5.0.0
 
 flutter:
   uses-material-design: true
