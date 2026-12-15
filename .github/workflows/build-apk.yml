@@ -49,7 +49,7 @@ jobs:
               '    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>',
               '    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>',
               '    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>',
-              '    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>',
+              '    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>',
           ]
           for permission in permissions:
               if permission not in content:
