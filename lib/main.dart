@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart';
@@ -51,8 +52,8 @@ class _CameraStampScreenState extends State<CameraStampScreen> {
   int _selectedCameraIdx = 0;
   FlashMode _flashMode = FlashMode.off;
 
-  final GlobalKey _captureKey = GlobalKey();
-  File? _frozenPhoto;
+  // Key khusus untuk menangkap kartu watermark saja (bukan preview kamera)
+  final GlobalKey _watermarkKey = GlobalKey();
   bool _isSaving = false;
 
   String _alamatUtama = 'Mendeteksi alamat lokasi...';
@@ -270,6 +271,13 @@ class _CameraStampScreenState extends State<CameraStampScreen> {
     return dirs[idx];
   }
 
+  Future<ui.Image> _decodeImage(Uint8List bytes) async {
+    final codec = await ui.instantiateImageCodec(bytes);
+    final frame = await codec.getNextFrame();
+    codec.dispose();
+    return frame.image;
+  }
+
   Future<void> _ambilDanSimpanFoto() async {
     final controller = _cameraController;
     if (controller == null ||
@@ -282,6 +290,9 @@ class _CameraStampScreenState extends State<CameraStampScreen> {
     setState(() => _isSaving = true);
     File? rawTempFile;
     File? stampedTempFile;
+    ui.Image? photoImage;
+    ui.Image? watermarkImage;
+    ui.Image? composedImage;
 
     try {
       final hasAccess = await Gal.hasAccess(toAlbum: true);
@@ -292,51 +303,89 @@ class _CameraStampScreenState extends State<CameraStampScreen> {
         }
       }
 
+      // 1. Ambil foto asli langsung dari sensor kamera
       final rawFile = await controller.takePicture();
       rawTempFile = File(rawFile.path);
-      if (!mounted) return;
-      setState(() => _frozenPhoto = rawTempFile);
+      final rawBytes = await rawTempFile.readAsBytes();
+      photoImage = await _decodeImage(rawBytes);
 
-      await WidgetsBinding.instance.endOfFrame;
-      await Future.delayed(const Duration(milliseconds: 150));
-
-      final captureContext = _captureKey.currentContext;
-      if (captureContext == null) {
-        throw StateError('Area foto belum siap untuk disimpan.');
+      // 2. Render kartu watermark GPS menjadi ui.Image
+      final wmContext = _watermarkKey.currentContext;
+      if (wmContext == null) {
+        throw StateError('Kartu watermark belum siap.');
       }
-      final renderObject = captureContext.findRenderObject();
+      final renderObject = wmContext.findRenderObject();
       if (renderObject is! RenderRepaintBoundary) {
-        throw StateError('Tidak dapat membaca area foto.');
+        throw StateError('Tidak dapat membaca kartu watermark.');
+      }
+      watermarkImage = await renderObject.toImage(pixelRatio: 3.0);
+
+      // 3. Gabungkan foto asli + kartu watermark di atas Canvas
+      final double outWidth = photoImage.width.toDouble();
+      final double outHeight = photoImage.height.toDouble();
+
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+
+      // Gambar foto penuh dari kamera
+      canvas.drawImage(photoImage, Offset.zero, Paint());
+
+      // Hitung ukuran & posisi watermark di bagian bawah foto
+      final double margin = outWidth * 0.035;
+      final double targetWmWidth = outWidth - (margin * 2);
+      final double scale = targetWmWidth / watermarkImage.width.toDouble();
+      final double targetWmHeight = watermarkImage.height.toDouble() * scale;
+
+      final dstRect = Rect.fromLTWH(
+        margin,
+        outHeight - targetWmHeight - margin,
+        targetWmWidth,
+        targetWmHeight,
+      );
+      final srcRect = Rect.fromLTWH(
+        0,
+        0,
+        watermarkImage.width.toDouble(),
+        watermarkImage.height.toDouble(),
+      );
+
+      canvas.drawImageRect(
+        watermarkImage,
+        srcRect,
+        dstRect,
+        Paint()..filterQuality = FilterQuality.high,
+      );
+
+      final picture = recorder.endRecording();
+      composedImage = await picture.toImage(
+        photoImage.width,
+        photoImage.height,
+      );
+      picture.dispose();
+
+      final byteData = await composedImage.toByteData(
+        format: ui.ImageByteFormat.png,
+      );
+      if (byteData == null) {
+        throw StateError('Gagal mengolah gambar akhir.');
       }
 
-      final image = await renderObject.toImage(pixelRatio: 2.5);
-      try {
-        final byteData = await image.toByteData(
-          format: ui.ImageByteFormat.png,
+      final pngBytes = byteData.buffer.asUint8List();
+      final tempDir = await getTemporaryDirectory();
+      final fileName =
+          'GPS_CAM_${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}.png';
+      stampedTempFile = File('${tempDir.path}/$fileName');
+      await stampedTempFile.writeAsBytes(pngBytes, flush: true);
+
+      await Gal.putImage(stampedTempFile.path, album: 'GPS Camera');
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Foto GPS tersimpan ke Galeri ($fileName)'),
+            backgroundColor: Colors.green.shade700,
+          ),
         );
-        if (byteData == null) {
-          throw StateError('Gagal mengolah gambar foto.');
-        }
-
-        final pngBytes = byteData.buffer.asUint8List();
-        final tempDir = await getTemporaryDirectory();
-        final fileName =
-            'GPS_CAM_${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}.png';
-        stampedTempFile = File('${tempDir.path}/$fileName');
-        await stampedTempFile.writeAsBytes(pngBytes, flush: true);
-
-        await Gal.putImage(stampedTempFile.path, album: 'GPS Camera');
-
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Foto GPS tersimpan ke Galeri ($fileName)'),
-              backgroundColor: Colors.green.shade700,
-            ),
-          );
-        }
-      } finally {
-        image.dispose();
       }
     } catch (e) {
       if (mounted) {
@@ -348,11 +397,12 @@ class _CameraStampScreenState extends State<CameraStampScreen> {
         );
       }
     } finally {
+      photoImage?.dispose();
+      watermarkImage?.dispose();
+      composedImage?.dispose();
+
       if (mounted) {
-        setState(() {
-          _frozenPhoto = null;
-          _isSaving = false;
-        });
+        setState(() => _isSaving = false);
       }
       try {
         if (rawTempFile != null && await rawTempFile.exists()) {
@@ -457,19 +507,16 @@ class _CameraStampScreenState extends State<CameraStampScreen> {
               child: Center(
                 child: AspectRatio(
                   aspectRatio: 3 / 4,
-                  child: RepaintBoundary(
-                    key: _captureKey,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        if (_frozenPhoto != null)
-                          Image.file(_frozenPhoto!, fit: BoxFit.cover)
-                        else
-                          _buildCameraPreview(),
-                        Positioned(
-                          left: 12,
-                          right: 12,
-                          bottom: 12,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      _buildCameraPreview(),
+                      Positioned(
+                        left: 12,
+                        right: 12,
+                        bottom: 12,
+                        child: RepaintBoundary(
+                          key: _watermarkKey,
                           child: Container(
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
@@ -659,8 +706,8 @@ class _CameraStampScreenState extends State<CameraStampScreen> {
                             ),
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
